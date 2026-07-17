@@ -1,0 +1,35 @@
+# Secrets
+.env
+*.env
+!.env.example
+
+# Certificats Let's Encrypt
+**/acme.json
+**/letsencrypt/*
+
+# Sauvegardes
+*.bak
+*.backup
+
+# Logs
+*.log
+
+# Fichiers système
+.DS_Store
+
+# Variables locales et secrets
+.env
+**/.env
+*.env
+!*.env.example
+
+# Certificats Let's Encrypt
+**/acme.json
+**/letsencrypt/*
+
+# Clés, certificats et bases de données
+*.pem
+*.key
+*.p12
+*.pfx
+*.db

@@ -1,0 +1,28 @@
+services:
+  romestead:
+    image: indifferentbroccoli/romestead-server-docker:v1.0.1
+    container_name: romestead-server
+    hostname: romestead
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "${PORT:-8050}:${PORT:-8050}/udp"
+    volumes:
+      - ./server-files:/home/steam/server-files
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      UPDATE_ON_START: "${UPDATE_ON_START:-true}"
+      AUTO_START_WORLD_NAME: "${AUTO_START_WORLD_NAME:?Set AUTO_START_WORLD_NAME in .env}"
+      AUTO_CREATE_AND_LOAD_WORLD: "${AUTO_CREATE_AND_LOAD_WORLD:-true}"
+      AUTO_CREATE_WORLD_SIZE: "${AUTO_CREATE_WORLD_SIZE:-1}"
+      AUTO_CREATE_WORLD_SEED: "${AUTO_CREATE_WORLD_SEED:-null}"
+      PASSWORD: "${PASSWORD:-}"
+      PORT: "${PORT:-8050}"
+      MAX_PLAYERS: "${MAX_PLAYERS:-8}"
+      ENABLE_CHEATS: "${ENABLE_CHEATS:-false}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

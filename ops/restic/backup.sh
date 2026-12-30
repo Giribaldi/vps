@@ -54,6 +54,7 @@ CANDIDATES=(
   "${REPO_ROOT}/stacks/enshrouded/game/server/savegame"
   "${REPO_ROOT}/stacks/enshrouded/game/server/enshrouded_server.json"
   "${REPO_ROOT}/stacks/romestead/server-files"
+  "${REPO_ROOT}/stacks/satisfactory/data/saved"
   "${REPO_ROOT}/stacks/dockge/data"
   "${REPO_ROOT}/stacks/beszel/beszel_data"
   "${REPO_ROOT}/stacks/project-zomboid/server-data"

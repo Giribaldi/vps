@@ -369,6 +369,13 @@ cmd_backup() {
       info "Sauvegarde manuelle recommandée (serveur arrêté) :"
       info "  mkdir -p stacks/core-keeper/backups && docker run --rm -v core-keeper_server-data:/data:ro -v ${dir}/backups:/backup alpine tar -czf /backup/core-keeper-${ts}.tar.gz -C /data ."
       ;;
+    satisfactory)
+      [[ -d "${dir}/data/saved" ]] || die "Dossier introuvable : ${dir}/data/saved (le serveur a-t-il déjà démarré ?)."
+      archive="${backup_dir}/satisfactory-saved-${ts}.tar.gz"
+      tar -czf "${archive}" -C "${dir}/data" saved
+      chmod 600 "${archive}"
+      info "Sauvegarde créée : ${archive}"
+      ;;
     *)
       die "Sauvegarde non implémentée pour le stack '${name}'."
       ;;
@@ -500,7 +507,7 @@ cmd_audit_git() {
     return 0
   fi
 
-  local pattern='(^|/)\.env$|\.env\.[^e]|(^|/)core\.env$|^ops/restic/restic\.env$|acme\.json$|/letsencrypt/|\.pem$|\.key$|\.p12$|\.pfx$|\.ksd$|\.enc$|\.jar$|\.hytale-downloader-credentials\.json$|\.tar\.gz$|\.zip$|^stacks/enshrouded/game/|^stacks/enshrouded/\.migration-backups/|^stacks/romestead/server-files/|^stacks/hytale/(data|tokens)/|^stacks/project-zomboid/(server-data|server-files)/|^stacks/core-keeper/(server-data|server-files)/|^stacks/dockge/data/|^stacks/beszel/beszel_|^archive/[^/]+/(config|data|transcode|logs)/|/backups/'
+  local pattern='(^|/)\.env$|\.env\.[^e]|(^|/)core\.env$|^ops/restic/restic\.env$|acme\.json$|/letsencrypt/|\.pem$|\.key$|\.p12$|\.pfx$|\.ksd$|\.enc$|\.jar$|\.hytale-downloader-credentials\.json$|\.tar\.gz$|\.zip$|^stacks/enshrouded/game/|^stacks/enshrouded/\.migration-backups/|^stacks/romestead/server-files/|^stacks/satisfactory/data/|^stacks/hytale/(data|tokens)/|^stacks/project-zomboid/(server-data|server-files)/|^stacks/core-keeper/(server-data|server-files)/|^stacks/dockge/data/|^stacks/beszel/beszel_|^archive/[^/]+/(config|data|transcode|logs)/|/backups/'
   while IFS= read -r f; do
     if [[ "${f}" == *.env.enc ]]; then
       if [[ -f "${f}" ]] && grep -q 'sops_version=' "${f}" && grep -q 'ENC\[AES256_GCM,' "${f}"; then
@@ -525,7 +532,7 @@ cmd_audit_git() {
         bad=1
       fi
       if [[ "${f}" == *.yml || "${f}" == *.yaml ]]; then
-        if grep -qE '^[[:space:]]*(ADMIN_PASSWORD|SERVER_PASSWORD):[[:space:]]*["'\'']?[^$[:space:]"'\'']' "${f}"; then
+        if grep -qE '^[[:space:]]*(ADMIN_PASSWORD|SERVER_PASSWORD|SERVERADMINPASSWORD):[[:space:]]*["'\'']?[^$[:space:]"'\'']' "${f}"; then
           warn "Mot de passe en dur potentiel détecté dans : ${f}"
           bad=1
         fi

@@ -23,6 +23,9 @@ stacks/enshrouded/.migration-backups/
 # Données privées et fichiers serveur Romestead
 stacks/romestead/server-files/
 
+# Données privées et fichiers serveur Satisfactory
+stacks/satisfactory/data/
+
 # Données privées et fichiers serveur Hytale
 stacks/hytale/data/
 stacks/hytale/tokens/

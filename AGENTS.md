@@ -62,7 +62,14 @@ Points à contrôler :
 - Port : `8050/udp` (modifiable via `PORT` dans `.env`).
 - **Piège critique** : `AUTO_START_WORLD_NAME` doit **toujours** être non vide dans `.env`, sinon le binaire .NET tente un menu interactif (`Console.ReadKey`) et boucle en crash dans Docker.
 - Commandes runtime : `./scripts/vpsctl.sh cmd romestead "<commande>"` (`list`, `save`, `quicksave`, `stop`, `say <msg>`, `kick <player>`, `ban <player>`, `unban <player>`).
-- Premier démarrage : vérifier que `stacks/romestead/.env` existe et contient `PASSWORD` et `AUTO_START_WORLD_NAME`, valider avec `./scripts/vpsctl.sh check romestead`, puis `./scripts/vpsctl.sh start romestead`.
+- État : arrêté proprement (`down`), sauvegardé et `.env` chiffré dans `.env.enc`.
+
+### `satisfactory` (Serveur dédié Satisfactory 1.1+)
+- Image épinglée : `robtme/satisfactory-server:v1.10.0` (nouveau nom de `wolveix/satisfactory-server`, `stop_grace_period: 60s`).
+- Ports (ouverts dans UFW) : `7777/tcp`, `7777/udp` (jeu + API HTTPS), `8888/tcp` (reliable messaging 1.1+).
+- **RAM** : à faire tourner **seul** sans Romestead ni Enshrouded (`MEMORY_LIMIT=10G` par défaut).
+- Définir `SERVERADMINPASSWORD` dans `.env` avant le 1er démarrage pour auto-réclamer le serveur (puis `./scripts/vpsctl.sh secrets encrypt satisfactory`).
+- Backup : `./scripts/vpsctl.sh backup satisfactory` (archive `data/saved/` uniquement, inclus dans Restic ; ne jamais sauvegarder `data/gamefiles/`).
 
 ### `hytale` (Serveur dédié Hytale + Panel web)
 - Services : `hytale-server` (`5520/udp`, réseau `proxy`) et `hytale-panel` (routage Traefik `/panel` + `/socket.io`, vérifier la présence du middleware `auth@docker` ou ajuster `HYTALE_PANEL_MIDDLEWARES`).

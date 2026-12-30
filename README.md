@@ -10,7 +10,7 @@ Dépôt centralisé de configuration pour gérer le VPS OVH et les serveurs de j
 | CPU | 6 vCPU |
 | RAM | 11 Go + **4 Go de swap** (`/swapfile`, `swappiness=10`) |
 | Disque | 99 Go SSD (`/` et `/home`) |
-| Pare-feu | **UFW actif** (`22/tcp`, `80/tcp`, `443/tcp`, `41641/udp`, `tailscale0`, exit node, `15637/8050/5520 udp`) |
+| Pare-feu | **UFW actif** (`22/tcp`, `80/tcp`, `443/tcp`, `41641/udp`, `tailscale0`, exit node, `15637/8050/5520 udp`, `7777 tcp/udp`, `8888 tcp`) |
 | Runtime | Docker + Docker Compose v5 |
 | Réseau privé | Tailscale actif (`100.99.96.68`) |
 
@@ -22,7 +22,8 @@ Dépôt centralisé de configuration pour gérer le VPS OVH et les serveurs de j
 | `dockge` | Interface web Docker Compose | `louislam/dockge:1.5.0` | `100.99.96.68:5001/tcp` (Tailscale) | **En ligne** (`http://100.99.96.68:5001`) | [stacks/dockge/README.md](stacks/dockge/README.md) |
 | `beszel` | Monitoring VPS & Docker | `henrygd/beszel:0.22.0` + agent | `100.99.96.68:8090/tcp` (Tailscale) | **Hub en ligne** (agent à activer) | [stacks/beszel/README.md](stacks/beszel/README.md) |
 | `enshrouded` | Serveur dédié Enshrouded (1.0) | `mornedhels/enshrouded-server:1.8.0-proton` | `15637/udp` | **Arrêté** (sauvegardé et migré ici) | [stacks/enshrouded/README.md](stacks/enshrouded/README.md) |
-| `romestead` | Serveur dédié Romestead | `indifferentbroccoli/romestead-server-docker:v1.0.1` | `8050/udp` | **Prêt à configurer** (non démarré) | [stacks/romestead/README.md](stacks/romestead/README.md) |
+| `romestead` | Serveur dédié Romestead | `indifferentbroccoli/romestead-server-docker:v1.0.1` | `8050/udp` | **Arrêté** (sauvegardé, `.env.enc` chiffré) | [stacks/romestead/README.md](stacks/romestead/README.md) |
+| `satisfactory` | Serveur dédié Satisfactory (1.1+) | `robtme/satisfactory-server:v1.10.0` | `7777/tcp`, `7777/udp`, `8888/tcp` | **Prêt à configurer** (non démarré) | [stacks/satisfactory/README.md](stacks/satisfactory/README.md) |
 | `hytale` | Serveur dédié Hytale + Panel web | `ketbom/hytale-server:latest` / `ketbom/hytale-panel:latest` | `5520/udp` (+ `/panel` via Traefik) | **Arrêté** (config importée, données dans `/home/debian/server/hytale/data`) | [stacks/hytale/README.md](stacks/hytale/README.md) |
 | `core-keeper` | Serveur dédié Core Keeper | `escaping/core-keeper-dedicated` | — (Game ID Steam) | **Arrêté** (config modernisée) | [stacks/core-keeper/README.md](stacks/core-keeper/README.md) |
 | `project-zomboid` | Serveur dédié Project Zomboid | `afey/zomboid` | `8766-8767/udp`, `16261/udp`, `16262-16272`, `27015` | **Arrêté** (config nettoyée de tout secret) | [stacks/project-zomboid/README.md](stacks/project-zomboid/README.md) |
@@ -56,7 +57,8 @@ vps-hub/
 │   ├── enshrouded/                 # Stack Enshrouded (données privées migrées ici, hors Git)
 │   ├── hytale/                     # Stack Hytale + panel web (données restées dans /home/debian/server/hytale/)
 │   ├── project-zomboid/            # Stack Project Zomboid (sans mots de passe en dur)
-│   ├── romestead/                  # Stack Romestead prêt à l'emploi
+│   ├── romestead/                  # Stack Romestead (arrêté, sauvegardé, .env.enc chiffré)
+│   ├── satisfactory/               # Stack Satisfactory 1.1+ (prêt à configurer)
 │   └── traefik/                    # Stack Traefik actif
 └── traefik/                        # Config historique conservée pour compatibilité avec /opt/infra
 ```
@@ -82,7 +84,7 @@ vps-hub/
 
 ### Sécurité système
 - **Swap** : 4 Go (`/swapfile`, `vm.swappiness=10`, `vm.vfs_cache_pressure=50`).
-- **Pare-feu UFW** : entrée bloquée par défaut ; autorisés : `22/tcp` (SSH), `80/tcp` et `443/tcp` (Traefik), `41641/udp` + tout `tailscale0` + routage exit node `tailscale0 -> ens3`, et les ports UDP jeux (`15637`, `8050`, `5520`).
+- **Pare-feu UFW** : entrée bloquée par défaut ; autorisés : `22/tcp` (SSH), `80/tcp` et `443/tcp` (Traefik), `41641/udp` + tout `tailscale0` + routage exit node `tailscale0 -> ens3`, et les ports jeux (`15637/udp`, `8050/udp`, `5520/udp`, `7777/tcp`, `7777/udp`, `8888/tcp`).
 - **Démarrage Docker après Tailscale** : `net.ipv4.ip_nonlocal_bind=1` + drop-in `/etc/systemd/system/docker.service.d/tailscale.conf`.
 
 ### Secrets chiffrés dans Git (SOPS + age)

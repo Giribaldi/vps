@@ -1,0 +1,40 @@
+services:
+  satisfactory:
+    image: robtme/satisfactory-server:v1.10.0
+    container_name: satisfactory-server
+    hostname: satisfactory-server
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports:
+      - "${SERVERGAMEPORT:-7777}:${SERVERGAMEPORT:-7777}/tcp"
+      - "${SERVERGAMEPORT:-7777}:${SERVERGAMEPORT:-7777}/udp"
+      - "${SERVERMESSAGINGPORT:-8888}:${SERVERMESSAGINGPORT:-8888}/tcp"
+    volumes:
+      - ./data:/config
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      MAXPLAYERS: "${MAXPLAYERS:-4}"
+      SERVERNAME: "${SERVERNAME:-Satisfactory - Friends}"
+      SERVERADMINPASSWORD: "${SERVERADMINPASSWORD:-}"
+      SERVERPASSWORD: "${SERVERPASSWORD:-}"
+      SERVERGAMEPORT: "${SERVERGAMEPORT:-7777}"
+      SERVERMESSAGINGPORT: "${SERVERMESSAGINGPORT:-8888}"
+      AUTOSAVENUM: "${AUTOSAVENUM:-5}"
+      BACKUPLIMIT: "${BACKUPLIMIT:-10}"
+      MAXTICKRATE: "${MAXTICKRATE:-30}"
+      SERVERSTREAMING: "${SERVERSTREAMING:-true}"
+      SKIPUPDATE: "${SKIPUPDATE:-false}"
+      STEAMBETA: "${STEAMBETA:-false}"
+      TIMEOUT: "${TIMEOUT:-30}"
+    deploy:
+      resources:
+        limits:
+          memory: "${MEMORY_LIMIT:-10G}"
+        reservations:
+          memory: 4G
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

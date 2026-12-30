@@ -1,0 +1,11 @@
+[Unit]
+Description=Sauvegarde chiffrée Restic des stacks vps-hub
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/home/debian/vps-hub/ops/restic/backup.sh

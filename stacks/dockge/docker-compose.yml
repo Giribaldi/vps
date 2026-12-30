@@ -1,0 +1,18 @@
+services:
+  dockge:
+    image: louislam/dockge:1.5.0
+    container_name: dockge
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_IP:?Set TAILSCALE_IP in .env}:${DOCKGE_PORT:-5001}:5001"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/app/data
+      - /home/debian/vps-hub/stacks:/home/debian/vps-hub/stacks
+    environment:
+      DOCKGE_STACKS_DIR: /home/debian/vps-hub/stacks
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -87,7 +87,8 @@ Commandes disponibles :
   update <stack>            Télécharge la nouvelle image et recrée le conteneur (pensez au backup avant !)
   backup <stack>            Sauvegarde les données du stack (enshrouded, romestead, traefik)
   cmd <stack> <commande...> Envoie une commande console au serveur (supporté : romestead)
-  audit-git                 Vérifie qu'aucun secret ou fichier de sauvegarde n'est suivi/indexé par Git
+  secrets <action> [cible]  Gère les secrets SOPS + age : encrypt | decrypt | status (cible optionnelle : stack ou restic)
+  audit-git                 Vérifie qu'aucun secret en clair ou fichier de sauvegarde n'est suivi/indexé par Git
   help                      Affiche cette aide
 EOF
 }
@@ -246,6 +247,16 @@ Consultez stacks/traefik/README.md avant toute bascule pour éviter toute coupur
         die "Le réseau Docker externe 'proxy' n'existe pas. Créez-le avec : docker network create proxy"
       fi
       ;;
+    beszel)
+      local bkey
+      bkey="$(get_env_value "${dir}/.env" "BESZEL_KEY" || true)"
+      if [[ -z "${bkey}" ]]; then
+        info "BESZEL_KEY est vide : démarrage du hub 'beszel' uniquement."
+        info "Créez votre compte sur http://100.99.96.68:8090 puis renseignez BESZEL_KEY/BESZEL_TOKEN dans stacks/beszel/.env pour activer beszel-agent."
+        (cd "${dir}" && docker compose up -d beszel)
+        return 0
+      fi
+      ;;
   esac
 
   info "Démarrage de '${name}'..."
@@ -384,6 +395,100 @@ cmd_cmd() {
   esac
 }
 
+secret_targets() {
+  local filter="${1:-}"
+  if [[ -n "${filter}" ]]; then
+    if [[ "${filter}" == "restic" ]]; then
+      echo "restic:${REPO_ROOT}/ops/restic/restic.env"
+    elif [[ -d "${STACKS_DIR}/${filter}" ]]; then
+      echo "${filter}:${STACKS_DIR}/${filter}/.env"
+    else
+      die "Cible de secrets inconnue : '${filter}' (attendu : nom de stack ou 'restic')."
+    fi
+    return 0
+  fi
+
+  local dir name
+  for dir in "${STACKS_DIR}"/*/; do
+    [[ -d "${dir}" ]] || continue
+    name="$(basename "${dir}")"
+    if [[ -f "${dir}.env" || -f "${dir}.env.enc" ]]; then
+      echo "${name}:${dir}.env"
+    fi
+  done
+  if [[ -f "${REPO_ROOT}/ops/restic/restic.env" || -f "${REPO_ROOT}/ops/restic/restic.env.enc" ]]; then
+    echo "restic:${REPO_ROOT}/ops/restic/restic.env"
+  fi
+}
+
+cmd_secrets() {
+  local action="${1:-status}"
+  local target="${2:-}"
+  local key_file="${SOPS_AGE_KEY_FILE:-${HOME}/.config/sops/age/keys.txt}"
+  command -v sops >/dev/null 2>&1 || die "sops n'est pas installé."
+  [[ -f "${REPO_ROOT}/.sops.yaml" ]] || die "Fichier .sops.yaml introuvable à la racine du dépôt."
+
+  case "${action}" in
+    encrypt)
+      [[ -f "${key_file}" ]] || die "Clé privée age introuvable : ${key_file}"
+      local count=0 entry label plain enc
+      while IFS=: read -r label plain; do
+        [[ -n "${label}" ]] || continue
+        [[ -f "${plain}" ]] || { warn "Ignoré (${plain} absent)"; continue; }
+        enc="${plain}.enc"
+        SOPS_AGE_KEY_FILE="${key_file}" sops --config "${REPO_ROOT}/.sops.yaml" \
+          --encrypt --input-type dotenv --output-type dotenv \
+          --output "${enc}" "${plain}"
+        info "[OK] Chiffré : ${label} -> ${enc#"${REPO_ROOT}/"}"
+        count=$((count + 1))
+      done < <(secret_targets "${target}")
+      [[ "${count}" -gt 0 ]] || warn "Aucun fichier .env trouvé à chiffrer."
+      ;;
+    decrypt)
+      [[ -f "${key_file}" ]] || die "Clé privée age introuvable : ${key_file}"
+      local count=0 entry label plain enc
+      while IFS=: read -r label plain; do
+        [[ -n "${label}" ]] || continue
+        enc="${plain}.enc"
+        [[ -f "${enc}" ]] || { warn "Ignoré (${enc} absent)"; continue; }
+        (
+          umask 077
+          SOPS_AGE_KEY_FILE="${key_file}" sops --config "${REPO_ROOT}/.sops.yaml" \
+            --decrypt --input-type dotenv --output-type dotenv \
+            --output "${plain}" "${enc}"
+        )
+        chmod 600 "${plain}"
+        info "[OK] Déchiffré : ${label} -> ${plain#"${REPO_ROOT}/"} (mode 600)"
+        count=$((count + 1))
+      done < <(secret_targets "${target}")
+      [[ "${count}" -gt 0 ]] || warn "Aucun fichier .env.enc trouvé à déchiffrer."
+      ;;
+    status)
+      printf "%-18s %-10s %s\n" "CIBLE" ".ENV" ".ENV.ENC"
+      printf "%-18s %-10s %s\n" "-----" "----" "--------"
+      local label plain enc pstate estate
+      while IFS=: read -r label plain; do
+        [[ -n "${label}" ]] || continue
+        enc="${plain}.enc"
+        [[ -f "${plain}" ]] && pstate="present" || pstate="absent"
+        if [[ -f "${enc}" ]]; then
+          if grep -q 'sops_version=' "${enc}" && grep -q 'ENC\[AES256_GCM,' "${enc}"; then
+            estate="chiffre (OK)"
+          else
+            estate="INVALIDE"
+          fi
+        else
+          estate="absent"
+        fi
+        printf "%-18s %-10s %s\n" "${label}" "${pstate}" "${estate}"
+      done < <(secret_targets "${target}")
+      ;;
+    *)
+      die "Action secrets inconnue : '${action}' (attendu : encrypt | decrypt | status)."
+      ;;
+  esac
+}
+
 cmd_audit_git() {
   cd "${REPO_ROOT}"
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Pas dans un dépôt Git : ${REPO_ROOT}"
@@ -395,15 +500,26 @@ cmd_audit_git() {
     return 0
   fi
 
-  local pattern='(^|/)\.env$|\.env\.[^e]|(^|/)core\.env$|acme\.json$|/letsencrypt/|\.pem$|\.key$|\.p12$|\.pfx$|\.ksd$|\.enc$|\.jar$|\.hytale-downloader-credentials\.json$|\.tar\.gz$|\.zip$|^stacks/enshrouded/game/|^stacks/enshrouded/\.migration-backups/|^stacks/romestead/server-files/|^stacks/hytale/(data|tokens)/|^stacks/project-zomboid/(server-data|server-files)/|^stacks/core-keeper/(server-data|server-files)/|^archive/[^/]+/(config|data|transcode|logs)/|/backups/'
+  local pattern='(^|/)\.env$|\.env\.[^e]|(^|/)core\.env$|^ops/restic/restic\.env$|acme\.json$|/letsencrypt/|\.pem$|\.key$|\.p12$|\.pfx$|\.ksd$|\.enc$|\.jar$|\.hytale-downloader-credentials\.json$|\.tar\.gz$|\.zip$|^stacks/enshrouded/game/|^stacks/enshrouded/\.migration-backups/|^stacks/romestead/server-files/|^stacks/hytale/(data|tokens)/|^stacks/project-zomboid/(server-data|server-files)/|^stacks/core-keeper/(server-data|server-files)/|^stacks/dockge/data/|^stacks/beszel/beszel_|^archive/[^/]+/(config|data|transcode|logs)/|/backups/'
   while IFS= read -r f; do
-    if [[ "${f}" =~ ${pattern} ]]; then
+    if [[ "${f}" == *.env.enc ]]; then
+      if [[ -f "${f}" ]] && grep -q 'sops_version=' "${f}" && grep -q 'ENC\[AES256_GCM,' "${f}"; then
+        :
+      else
+        warn "Fichier .env.enc non chiffré SOPS ou invalide : ${f}"
+        bad=1
+      fi
+    elif [[ "${f}" =~ ${pattern} ]]; then
       if [[ "${f}" != *.env.example ]]; then
         warn "Fichier sensible suivi/indexé : ${f}"
         bad=1
       fi
     fi
     if [[ -f "${f}" && "${f}" != "scripts/vpsctl.sh" ]]; then
+      if grep -qE 'AGE-SECRET-KEY-' "${f}"; then
+        warn "Clé privée age détectée dans : ${f}"
+        bad=1
+      fi
       if grep -qE 'PLEX_CLAIM[=:][[:space:]]*["'\'']?claim-' "${f}"; then
         warn "Token PLEX_CLAIM potentiel détecté dans : ${f}"
         bad=1
@@ -437,6 +553,7 @@ main() {
     update) cmd_update "$@" ;;
     backup) cmd_backup "$@" ;;
     cmd) cmd_cmd "$@" ;;
+    secrets) cmd_secrets "$@" ;;
     audit-git) cmd_audit_git "$@" ;;
     help|-h|--help) cmd_help ;;
     *) die "Commande inconnue : '${subcmd}'. Utilisez './scripts/vpsctl.sh help'." ;;

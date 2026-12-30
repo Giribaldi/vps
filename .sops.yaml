@@ -1,0 +1,3 @@
+creation_rules:
+  - path_regex: '(\.env\.enc$|\.env$)'
+    age: 'age1cj84p4a33mj992z0yawedaquxkffqup88360ge3k48umu6lzwc7q2e6re2'

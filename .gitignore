@@ -42,6 +42,13 @@ archive/**/data/
 archive/**/transcode/
 archive/**/logs/
 
+# Données runtime Dockge, Beszel et configuration Restic en clair
+stacks/dockge/data/
+stacks/beszel/beszel_data/
+stacks/beszel/beszel_agent_data/
+stacks/beszel/beszel_socket/
+ops/restic/restic.env
+
 # Fichiers sensibles ou binaires volumineux
 *.enc
 *.jar
@@ -58,3 +65,7 @@ archive/**/logs/
 # Logs et fichiers système
 *.log
 .DS_Store
+
+# Exceptions : secrets chiffrés avec SOPS + age (placées en fin de fichier pour primer sur *.enc et *.env)
+!*.env.enc
+!**/*.env.enc

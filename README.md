@@ -8,16 +8,19 @@ Dépôt centralisé de configuration pour gérer le VPS OVH et les serveurs de j
 |---|---|
 | Hôte | `vps-a7cf07f2` (Debian 13) |
 | CPU | 6 vCPU |
-| RAM | 11 Go (sans swap) |
+| RAM | 11 Go + **4 Go de swap** (`/swapfile`, `swappiness=10`) |
 | Disque | 99 Go SSD (`/` et `/home`) |
+| Pare-feu | **UFW actif** (`22/tcp`, `80/tcp`, `443/tcp`, `41641/udp`, `tailscale0`, exit node, `15637/8050/5520 udp`) |
 | Runtime | Docker + Docker Compose v5 |
-| Réseau privé | Tailscale actif |
+| Réseau privé | Tailscale actif (`100.99.96.68`) |
 
 ## État des stacks
 
 | Stack | Rôle | Image | Ports | État actuel | Documentation |
 |---|---|---|---|---|---|
-| `traefik` | Reverse proxy HTTP/HTTPS & TLS | `traefik:v3.7.8` | `80/tcp`, `443/tcp` | **En ligne** (tourne depuis `/opt/infra/traefik`) | [stacks/traefik/README.md](stacks/traefik/README.md) |
+| `traefik` | Reverse proxy HTTP/HTTPS & TLS | `traefik:v3.7.8` | `80/tcp`, `443/tcp` | **En ligne** (géré depuis `stacks/traefik`) | [stacks/traefik/README.md](stacks/traefik/README.md) |
+| `dockge` | Interface web Docker Compose | `louislam/dockge:1.5.0` | `100.99.96.68:5001/tcp` (Tailscale) | **En ligne** (`http://100.99.96.68:5001`) | [stacks/dockge/README.md](stacks/dockge/README.md) |
+| `beszel` | Monitoring VPS & Docker | `henrygd/beszel:0.22.0` + agent | `100.99.96.68:8090/tcp` (Tailscale) | **Hub en ligne** (agent à activer) | [stacks/beszel/README.md](stacks/beszel/README.md) |
 | `enshrouded` | Serveur dédié Enshrouded (1.0) | `mornedhels/enshrouded-server:1.8.0-proton` | `15637/udp` | **Arrêté** (sauvegardé et migré ici) | [stacks/enshrouded/README.md](stacks/enshrouded/README.md) |
 | `romestead` | Serveur dédié Romestead | `indifferentbroccoli/romestead-server-docker:v1.0.1` | `8050/udp` | **Prêt à configurer** (non démarré) | [stacks/romestead/README.md](stacks/romestead/README.md) |
 | `hytale` | Serveur dédié Hytale + Panel web | `ketbom/hytale-server:latest` / `ketbom/hytale-panel:latest` | `5520/udp` (+ `/panel` via Traefik) | **Arrêté** (config importée, données dans `/home/debian/server/hytale/data`) | [stacks/hytale/README.md](stacks/hytale/README.md) |
@@ -40,17 +43,22 @@ vps-hub/
 ├── AGENTS.md                       # Guide opérationnel pour les futures sessions d'agents
 ├── README.md                       # Cette documentation
 ├── .gitignore                      # Exclut strictement .env, certificats, mondes et backups
+├── .sops.yaml                      # Règle de chiffrement SOPS (clé publique age uniquement)
 ├── archive/                        # Anciennes configs hors jeux nettoyées (plex, giribaldi-fr, gitlab)
+├── ops/
+│   └── restic/                     # Backups quotidiens chiffrés (backup.sh, restic.env.enc, systemd/)
 ├── scripts/
 │   └── vpsctl.sh                   # CLI unique de gestion du VPS et des serveurs de jeux
 ├── stacks/
+│   ├── beszel/                     # Monitoring VPS & Docker (Tailscale uniquement)
 │   ├── core-keeper/                # Stack Core Keeper (volumes nommés)
+│   ├── dockge/                     # Interface web Docker Compose (Tailscale uniquement)
 │   ├── enshrouded/                 # Stack Enshrouded (données privées migrées ici, hors Git)
 │   ├── hytale/                     # Stack Hytale + panel web (données restées dans /home/debian/server/hytale/)
 │   ├── project-zomboid/            # Stack Project Zomboid (sans mots de passe en dur)
 │   ├── romestead/                  # Stack Romestead prêt à l'emploi
-│   └── traefik/                    # Configuration Traefik de référence
-└── traefik/                        # Config historique conservée pour compatibilité avec /opt/infra/traefik
+│   └── traefik/                    # Stack Traefik actif
+└── traefik/                        # Config historique conservée pour compatibilité avec /opt/infra
 ```
 
 ## Commandes CLI (`./scripts/vpsctl.sh`)
@@ -66,8 +74,32 @@ vps-hub/
 ./scripts/vpsctl.sh update <stack>            # Pull nouvelle image + redémarrage (backup avant !)
 ./scripts/vpsctl.sh backup <stack>            # Sauvegarde (enshrouded, romestead, traefik)
 ./scripts/vpsctl.sh cmd romestead "<cmd>"     # Commande console live (list, save, say, ...)
-./scripts/vpsctl.sh audit-git                 # Vérifie qu'aucun secret/backup n'est indexé
+./scripts/vpsctl.sh secrets <action> [cible]  # SOPS + age : encrypt | decrypt | status
+./scripts/vpsctl.sh audit-git                 # Vérifie qu'aucun secret en clair/backup n'est indexé
 ```
+
+## Sécurité, secrets (SOPS + age) et backups (Restic)
+
+### Sécurité système
+- **Swap** : 4 Go (`/swapfile`, `vm.swappiness=10`, `vm.vfs_cache_pressure=50`).
+- **Pare-feu UFW** : entrée bloquée par défaut ; autorisés : `22/tcp` (SSH), `80/tcp` et `443/tcp` (Traefik), `41641/udp` + tout `tailscale0` + routage exit node `tailscale0 -> ens3`, et les ports UDP jeux (`15637`, `8050`, `5520`).
+- **Démarrage Docker après Tailscale** : `net.ipv4.ip_nonlocal_bind=1` + drop-in `/etc/systemd/system/docker.service.d/tailscale.conf`.
+
+### Secrets chiffrés dans Git (SOPS + age)
+Les fichiers `.env` en clair restent hors Git ; leurs versions chiffrées `*.env.enc` (chiffrées via [`.sops.yaml`](.sops.yaml)) sont versionnées sur GitHub.
+
+```bash
+./scripts/vpsctl.sh secrets status             # Voir l'état des .env / .env.enc
+./scripts/vpsctl.sh secrets encrypt [cible]    # Chiffrer après modification d'un .env (stack ou restic)
+./scripts/vpsctl.sh secrets decrypt [cible]    # Déchiffrer vers .env (mode 600) sur un nouveau VPS
+```
+
+> [!CAUTION]
+> Sauvegardez la clé privée `/home/debian/.config/sops/age/keys.txt` dans votre gestionnaire de mots de passe. Sans cette clé, les fichiers `*.env.enc` ne peuvent pas être déchiffrés après une perte du VPS.
+
+### Backups automatisés (Restic + systemd)
+- Timer quotidien actif : **`vps-hub-backup.timer`** (`04h00 UTC`, délai aléatoire 15 min) exécutant [ops/restic/backup.sh](ops/restic/backup.sh).
+- Dépôt chiffré actuel : `/var/backups/restic` (prêt à basculer en 1 ligne vers Cloudflare R2, Backblaze B2, OVH Object Storage ou SFTP Tailscale — voir [ops/restic/README.md](ops/restic/README.md)).
 
 ## Lancer Romestead (quand tu es prêt)
 
@@ -99,4 +131,4 @@ git commit -m "Description claire de la modification"
 git push
 ```
 
-**Ne jamais commiter** : `.env`, `acme.json`, certificats/clés, sauvegardes (`*.ksd`, `*.tar.gz`, `*.zip`, `backups/`), `stacks/enshrouded/game/`, `stacks/romestead/server-files/`.
+**Ne jamais commiter** : `.env` en clair, `restic.env`, clé privée `age`, `acme.json`, certificats/clés, sauvegardes (`*.ksd`, `*.tar.gz`, `*.zip`, `backups/`), `stacks/enshrouded/game/`, `stacks/romestead/server-files/`, `stacks/dockge/data/`, `stacks/beszel/beszel_*`. Seuls les fichiers `*.env.enc` chiffrés avec SOPS sont autorisés.

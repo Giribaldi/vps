@@ -1,0 +1,10 @@
+[Unit]
+Description=Planification quotidienne des sauvegardes Restic vps-hub (04h00 UTC)
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

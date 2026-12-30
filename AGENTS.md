@@ -20,15 +20,17 @@ Points à contrôler :
 
 ## 2. Règles strictes de sécurité
 
-1. **Secrets & données privées** : ne jamais afficher, copier dans un log ou commiter les fichiers `.env`, mots de passe, `letsencrypt/acme.json`, clés privées, ni les sauvegardes (`*.ksd`, `*.tar.gz`, `*.zip`, `game/`, `server-files/`, `backups/`).
-2. **Audit Git systématique** : toujours lancer `./scripts/vpsctl.sh audit-git` avant un commit/push.
+1. **Secrets & données privées** : ne jamais afficher, copier dans un log ou commiter les fichiers `.env` en clair, `ops/restic/restic.env`, clés privées `age` (`/home/debian/.config/sops/age/keys.txt`), mots de passe, `letsencrypt/acme.json`, ni les sauvegardes (`*.ksd`, `*.tar.gz`, `*.zip`, `game/`, `server-files/`, `backups/`). Après toute modification d'un `.env`, lancer `./scripts/vpsctl.sh secrets encrypt <cible>` pour mettre à jour le `.env.enc` chiffré.
+2. **Audit Git systématique** : toujours lancer `./scripts/vpsctl.sh audit-git` avant un commit/push (contrôle aussi que tout `*.env.enc` est bien chiffré SOPS et qu'aucune clé privée age n'est présente).
 3. **Sauvegarde avant changement destructif** : effectuer `./scripts/vpsctl.sh backup <stack>` avant toute mise à jour d'image, changement de tag ou migration de données.
 4. **Arrêt gracieux uniquement** : utiliser `./scripts/vpsctl.sh stop <stack>` ou `docker compose stop`/`down` afin de respecter `stop_grace_period`. Ne jamais utiliser `docker kill` ou `rm -f` sauf blocage avéré et validé par l'utilisateur.
 5. **Images épinglées** : conserver des tags d'images explicites (ne pas basculer sur `:latest` sans accord).
 
 ## 3. Gestion de la capacité du VPS
 
-- Le VPS dispose de **6 vCPU**, **11 Go de RAM sans swap** et **99 Go de SSD**.
+- Le VPS dispose de **6 vCPU**, **11 Go de RAM + 4 Go de swap** (`/swapfile`, `vm.swappiness=10`) et **99 Go de SSD**.
+- Pare-feu **UFW actif** : ne pas oublier d'ouvrir le port UDP d'un nouveau jeu (`sudo ufw allow <port>/udp comment '<jeu>'`).
+- Toujours lier les interfaces d'administration (Dockge, Beszel, etc.) exclusivement à l'IP Tailscale `100.99.96.68` (Docker contourne UFW sur `0.0.0.0`).
 - Avant de démarrer un second serveur de jeu en parallèle, vérifier qu'il reste une marge confortable de RAM et d'espace disque (un serveur dédié consomme couramment 2 à 8 Go de RAM et plusieurs Go de disque).
 - Si la mémoire disponible est insuffisante, arrêter proprement (après backup) un serveur inutilisé avant d'en lancer un autre.
 
@@ -36,8 +38,16 @@ Points à contrôler :
 
 ### `traefik` (Reverse proxy HTTP/HTTPS)
 - Ports : `80/tcp`, `443/tcp`. Réseau externe : `proxy`.
-- **Important** : à la création de `vps-hub`, le conteneur `traefik` tourne encore depuis **`/opt/infra/traefik`**. Ne pas arrêter ni recréer ce conteneur sans validation explicite de l'utilisateur (risque de coupure web/TLS et de régénération `acme.json`). Le dossier historique `traefik/` à la racine du dépôt est conservé pour compatibilité avec `/opt/infra/traefik` tant que la bascule n'est pas effectuée.
-- Procédure de bascule documentée dans `stacks/traefik/README.md`.
+- **Géré désormais depuis `stacks/traefik`** (bascule effectuée depuis `/opt/infra/traefik`, où un repère `MOVED_TO_VPS_HUB.txt` a été laissé). Le dossier racine historique `traefik/` reste conservé par prudence.
+
+### `dockge` & `beszel` (Administration et monitoring — Tailscale uniquement)
+- **Dockge** : `louislam/dockge:1.5.0`, lié strictement à `100.99.96.68:5001`. Pilote directement `/home/debian/vps-hub/stacks`.
+- **Beszel** : `henrygd/beszel:0.22.0` (hub lié strictement à `100.99.96.68:8090`) + `henrygd/beszel-agent:0.22.0` (communication par socket Unix `/beszel_socket/beszel.sock`). Tant que `BESZEL_KEY` est vide dans `stacks/beszel/.env`, `./scripts/vpsctl.sh start beszel` ne démarre que le hub.
+
+### Backups (`ops/restic/`) & secrets (`SOPS + age`)
+- Timer systemd quotidien `vps-hub-backup.timer` (`04h00 UTC`) → `/home/debian/vps-hub/ops/restic/backup.sh`.
+- Vérifier l'état avec `systemctl status vps-hub-backup.timer` et `journalctl -u vps-hub-backup.service -n 40`.
+- Secrets chiffrés : `./scripts/vpsctl.sh secrets status|encrypt|decrypt [cible]`. Ne jamais supprimer ni afficher `/home/debian/.config/sops/age/keys.txt`.
 
 ### `enshrouded` (Serveur dédié Enshrouded 1.0)
 - Image épinglée : `mornedhels/enshrouded-server:1.8.0-proton` (`stop_grace_period: 90s`).

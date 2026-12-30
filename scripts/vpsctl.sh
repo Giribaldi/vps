@@ -231,6 +231,21 @@ Consultez stacks/traefik/README.md avant toute bascule pour éviter toute coupur
         die "Le réseau Docker externe 'proxy' n'existe pas. Créez-le avec : docker network create proxy"
       fi
       ;;
+    hytale)
+      if ! docker network inspect proxy >/dev/null 2>&1; then
+        die "Le réseau Docker externe 'proxy' n'existe pas. Créez-le avec : docker network create proxy"
+      fi
+      ;;
+    project-zomboid)
+      local admin_pwd
+      admin_pwd="$(get_env_value "${dir}/.env" "ADMIN_PASSWORD" || true)"
+      if [[ -z "${admin_pwd}" || "${admin_pwd}" == "change-me-in-env" ]]; then
+        die "ADMIN_PASSWORD doit être défini avec un vrai mot de passe dans stacks/project-zomboid/.env."
+      fi
+      if ! docker network inspect proxy >/dev/null 2>&1; then
+        die "Le réseau Docker externe 'proxy' n'existe pas. Créez-le avec : docker network create proxy"
+      fi
+      ;;
   esac
 
   info "Démarrage de '${name}'..."
@@ -307,6 +322,42 @@ cmd_backup() {
       chmod 600 "${archive}"
       info "Sauvegarde créée : ${archive}"
       ;;
+    hytale)
+      [[ -d "${dir}/data" ]] || die "Dossier introuvable : ${dir}/data (les données existantes sont restées dans /home/debian/server/hytale/data)."
+      local -a items=()
+      [[ -d "${dir}/data/universe" ]] && items+=("universe")
+      local jf base
+      shopt -s nullglob
+      for jf in "${dir}/data"/*.json; do
+        base="$(basename "${jf}")"
+        [[ "${base}" == ".hytale-downloader-credentials.json" ]] && continue
+        items+=("${base}")
+      done
+      shopt -u nullglob
+      [[ "${#items[@]}" -gt 0 ]] || die "Aucune donnée à sauvegarder dans ${dir}/data (universe/ et *.json non sensibles absents)."
+      archive="${backup_dir}/hytale-${ts}.tar.gz"
+      tar -czf "${archive}" -C "${dir}/data" \
+        --exclude='.hytale-downloader-credentials.json' \
+        --exclude='Assets.zip' \
+        --exclude='HytaleServer.jar' \
+        --exclude='auth.enc' \
+        "${items[@]}"
+      chmod 600 "${archive}"
+      info "Sauvegarde créée : ${archive}"
+      ;;
+    project-zomboid)
+      [[ -d "${dir}/server-data" ]] || die "Dossier introuvable : ${dir}/server-data (le serveur a-t-il déjà démarré ?)."
+      archive="${backup_dir}/project-zomboid-${ts}.tar.gz"
+      tar -czf "${archive}" -C "${dir}" server-data
+      chmod 600 "${archive}"
+      info "Sauvegarde créée : ${archive}"
+      ;;
+    core-keeper)
+      rmdir "${backup_dir}" 2>/dev/null || true
+      info "Core Keeper utilise des volumes Docker nommés (core-keeper_server-data et core-keeper_server-files)."
+      info "Sauvegarde manuelle recommandée (serveur arrêté) :"
+      info "  mkdir -p stacks/core-keeper/backups && docker run --rm -v core-keeper_server-data:/data:ro -v ${dir}/backups:/backup alpine tar -czf /backup/core-keeper-${ts}.tar.gz -C /data ."
+      ;;
     *)
       die "Sauvegarde non implémentée pour le stack '${name}'."
       ;;
@@ -344,12 +395,24 @@ cmd_audit_git() {
     return 0
   fi
 
-  local pattern='(^|/)\.env$|\.env\.[^e]|acme\.json$|/letsencrypt/|\.pem$|\.key$|\.p12$|\.pfx$|\.ksd$|\.tar\.gz$|\.zip$|^stacks/enshrouded/game/|^stacks/enshrouded/\.migration-backups/|^stacks/romestead/server-files/|/backups/'
+  local pattern='(^|/)\.env$|\.env\.[^e]|(^|/)core\.env$|acme\.json$|/letsencrypt/|\.pem$|\.key$|\.p12$|\.pfx$|\.ksd$|\.enc$|\.jar$|\.hytale-downloader-credentials\.json$|\.tar\.gz$|\.zip$|^stacks/enshrouded/game/|^stacks/enshrouded/\.migration-backups/|^stacks/romestead/server-files/|^stacks/hytale/(data|tokens)/|^stacks/project-zomboid/(server-data|server-files)/|^stacks/core-keeper/(server-data|server-files)/|^archive/[^/]+/(config|data|transcode|logs)/|/backups/'
   while IFS= read -r f; do
     if [[ "${f}" =~ ${pattern} ]]; then
       if [[ "${f}" != *.env.example ]]; then
         warn "Fichier sensible suivi/indexé : ${f}"
         bad=1
+      fi
+    fi
+    if [[ -f "${f}" && "${f}" != "scripts/vpsctl.sh" ]]; then
+      if grep -qE 'PLEX_CLAIM[=:][[:space:]]*["'\'']?claim-' "${f}"; then
+        warn "Token PLEX_CLAIM potentiel détecté dans : ${f}"
+        bad=1
+      fi
+      if [[ "${f}" == *.yml || "${f}" == *.yaml ]]; then
+        if grep -qE '^[[:space:]]*(ADMIN_PASSWORD|SERVER_PASSWORD):[[:space:]]*["'\'']?[^$[:space:]"'\'']' "${f}"; then
+          warn "Mot de passe en dur potentiel détecté dans : ${f}"
+          bad=1
+        fi
       fi
     fi
   done <<< "${files}"

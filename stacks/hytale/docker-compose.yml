@@ -1,0 +1,56 @@
+services:
+  hytale:
+    image: ketbom/hytale-server:latest
+    container_name: hytale-server
+    restart: unless-stopped
+    stop_grace_period: 30s
+    stdin_open: true
+    tty: true
+    networks:
+      - proxy
+    environment:
+      JAVA_XMS: "${JAVA_XMS:-2G}"
+      JAVA_XMX: "${JAVA_XMX:-4G}"
+      BIND_ADDR: "${BIND_ADDR:-0.0.0.0}"
+      BIND_PORT: "${BIND_PORT:-5520}"
+      AUTO_DOWNLOAD: "${AUTO_DOWNLOAD:-true}"
+      USE_G1GC: "${USE_G1GC:-true}"
+    volumes:
+      - ./data:/opt/hytale
+      - /etc/machine-id:/etc/machine-id:ro
+    ports:
+      - "${BIND_PORT:-5520}:${BIND_PORT:-5520}/udp"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  panel:
+    image: ketbom/hytale-panel:latest
+    container_name: hytale-panel
+    restart: unless-stopped
+    networks:
+      - proxy
+    environment:
+      CONTAINER_NAME: hytale-server
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - hytale
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.hytale-panel.rule=Host(`${HYTALE_PANEL_HOST:-51.210.244.146}`) && (PathPrefix(`/panel`) || PathPrefix(`/socket.io`))"
+      - "traefik.http.routers.hytale-panel.entrypoints=web"
+      - "traefik.http.services.hytale-panel.loadbalancer.server.port=3000"
+      - "traefik.http.routers.hytale-panel.middlewares=${HYTALE_PANEL_MIDDLEWARES:-auth@docker,panel-strip}"
+      - "traefik.http.middlewares.panel-strip.stripprefix.prefixes=/panel"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  proxy:
+    external: true

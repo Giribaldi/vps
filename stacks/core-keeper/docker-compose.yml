@@ -1,0 +1,26 @@
+services:
+  core-keeper:
+    image: escaping/core-keeper-dedicated
+    container_name: core-keeper-server
+    restart: unless-stopped
+    stop_grace_period: 2m
+    volumes:
+      - server-files:/home/steam/core-keeper-dedicated
+      - server-data:/home/steam/core-keeper-data
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    environment:
+      WORLD_INDEX: "${WORLD_INDEX:-0}"
+      WORLD_NAME: "${WORLD_NAME:-Core Keeper Server}"
+      WORLD_SEED: "${WORLD_SEED:-}"
+      GAME_ID: "${GAME_ID:-}"
+      DATA_PATH: "${DATA_PATH:-/home/steam/core-keeper-data}"
+      MAX_PLAYERS: "${MAX_PLAYERS:-8}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  server-files: {}
+  server-data: {}

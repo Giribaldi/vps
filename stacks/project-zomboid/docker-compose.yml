@@ -1,0 +1,37 @@
+services:
+  project-zomboid:
+    image: afey/zomboid
+    container_name: project-zomboid-server
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      SERVER_NAME: "${SERVER_NAME:-ProjectZomboid}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}"
+      SERVER_BRANCH: "${SERVER_BRANCH:-}"
+      SERVER_PASSWORD: "${SERVER_PASSWORD:-}"
+    ports:
+      - "8766:8766/udp"
+      - "8767:8767/udp"
+      - "16261:16261/udp"
+      - "16262-16272:16262-16272"
+      - "27015:27015"
+    volumes:
+      - ./server-data:/server-data
+      - ./server-files:/server-files
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.project-zomboid.rule=Host(`${ZOMBOID_HOST:-zomboid.meidhan.fr}`)"
+      - "traefik.http.routers.project-zomboid.service=project-zomboid"
+      - "traefik.http.services.project-zomboid.loadbalancer.server.port=16261"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  proxy:
+    external: true

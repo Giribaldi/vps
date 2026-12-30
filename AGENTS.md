@@ -54,6 +54,23 @@ Points à contrôler :
 - Commandes runtime : `./scripts/vpsctl.sh cmd romestead "<commande>"` (`list`, `save`, `quicksave`, `stop`, `say <msg>`, `kick <player>`, `ban <player>`, `unban <player>`).
 - Premier démarrage : vérifier que `stacks/romestead/.env` existe et contient `PASSWORD` et `AUTO_START_WORLD_NAME`, valider avec `./scripts/vpsctl.sh check romestead`, puis `./scripts/vpsctl.sh start romestead`.
 
+### `hytale` (Serveur dédié Hytale + Panel web)
+- Services : `hytale-server` (`5520/udp`, réseau `proxy`) et `hytale-panel` (routage Traefik `/panel` + `/socket.io`, vérifier la présence du middleware `auth@docker` ou ajuster `HYTALE_PANEL_MIDDLEWARES`).
+- Les données existantes (~3,6 Go, UID `1001`) sont restées dans `/home/debian/server/hytale/data` (avec `tokens/`). Les déplacer dans `stacks/hytale/data` seulement avant une relance voulue ; ne jamais versionner `data/`, `tokens/`, `.hytale-downloader-credentials.json`, `auth.enc`, `Assets.zip` ni `HytaleServer.jar`.
+
+### `core-keeper` (Serveur dédié Core Keeper)
+- Image : `escaping/core-keeper-dedicated` (`stop_grace_period: 2m`).
+- Stockage en volumes Docker nommés (`server-files` et `server-data`) ; sauvegarder le volume `core-keeper_server-data` serveur arrêté (commande donnée par `./scripts/vpsctl.sh backup core-keeper`).
+
+### `project-zomboid` (Serveur dédié Project Zomboid)
+- Image : `afey/zomboid` (`stop_grace_period: 60s`), réseau externe `proxy`.
+- Ports : `8766/udp`, `8767/udp`, `16261/udp`, `16262-16272`, `27015`.
+- `ADMIN_PASSWORD` est obligatoire dans `.env` (`vpsctl.sh start` refuse la valeur factice `change-me-in-env`).
+
+### `archive/` (Configs historiques hors jeux)
+- `plex/`, `giribaldi-fr/` et `gitlab/` sont uniquement des références nettoyées de tout secret (non gérées par `vpsctl.sh`).
+- Attention : `archive/gitlab/docker-compose.yml` expose `22:22`, ce qui entre en conflit avec OpenSSH de l'hôte si lancé tel quel.
+
 ## 5. Ajouter un nouveau serveur de jeu
 
 1. Créer `stacks/<nouveau-jeu>/` avec :

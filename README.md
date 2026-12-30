@@ -20,14 +20,18 @@ Dépôt centralisé de configuration pour gérer le VPS OVH et les serveurs de j
 | `traefik` | Reverse proxy HTTP/HTTPS & TLS | `traefik:v3.7.8` | `80/tcp`, `443/tcp` | **En ligne** (tourne depuis `/opt/infra/traefik`) | [stacks/traefik/README.md](stacks/traefik/README.md) |
 | `enshrouded` | Serveur dédié Enshrouded (1.0) | `mornedhels/enshrouded-server:1.8.0-proton` | `15637/udp` | **Arrêté** (sauvegardé et migré ici) | [stacks/enshrouded/README.md](stacks/enshrouded/README.md) |
 | `romestead` | Serveur dédié Romestead | `indifferentbroccoli/romestead-server-docker:v1.0.1` | `8050/udp` | **Prêt à configurer** (non démarré) | [stacks/romestead/README.md](stacks/romestead/README.md) |
+| `hytale` | Serveur dédié Hytale + Panel web | `ketbom/hytale-server:latest` / `ketbom/hytale-panel:latest` | `5520/udp` (+ `/panel` via Traefik) | **Arrêté** (config importée, données dans `/home/debian/server/hytale/data`) | [stacks/hytale/README.md](stacks/hytale/README.md) |
+| `core-keeper` | Serveur dédié Core Keeper | `escaping/core-keeper-dedicated` | — (Game ID Steam) | **Arrêté** (config modernisée) | [stacks/core-keeper/README.md](stacks/core-keeper/README.md) |
+| `project-zomboid` | Serveur dédié Project Zomboid | `afey/zomboid` | `8766-8767/udp`, `16261/udp`, `16262-16272`, `27015` | **Arrêté** (config nettoyée de tout secret) | [stacks/project-zomboid/README.md](stacks/project-zomboid/README.md) |
 
-### Anciens dossiers non migrés (`/home/debian/server/`)
+### Services externes / archives
 
-Ces répertoires existent encore sur le disque et n'ont **pas** été intégrés à `vps-hub` :
-- `/home/debian/server/hytale` (arrêté, ~3,6 Go)
-- `/home/debian/server/sorapp` (arrêté, ~398 Mo)
-- `/home/debian/server/traefik` (ancien Traefik/Portainer, remplacé par `/opt/infra/traefik`)
-- `/home/debian/server/save old server` (anciennes archives : `project_zomboid`, `core-keeper`, `plex-traefik`, etc.)
+- **`archive/`** ([archive/README.md](archive/README.md)) : anciennes configurations hors jeux nettoyées de tout secret (`plex`, `giribaldi-fr`, `gitlab`), conservées comme référence uniquement.
+- **`sorapp`** : présent dans `/home/debian/server/sorapp`, mais déjà versionné dans son propre dépôt GitHub (`Giribaldi/sorapp`).
+- **Autres dossiers locaux (`/home/debian/server/`)** :
+  - `/home/debian/server/hytale` (données runtime ~3,6 Go non copiées dans Git)
+  - `/home/debian/server/traefik` (ancien Traefik/Portainer, remplacé par `/opt/infra/traefik`)
+  - `/home/debian/server/save old server` (archives d'origine conservées sur disque)
 
 ## Structure du dépôt
 
@@ -36,12 +40,16 @@ vps-hub/
 ├── AGENTS.md                       # Guide opérationnel pour les futures sessions d'agents
 ├── README.md                       # Cette documentation
 ├── .gitignore                      # Exclut strictement .env, certificats, mondes et backups
+├── archive/                        # Anciennes configs hors jeux nettoyées (plex, giribaldi-fr, gitlab)
 ├── scripts/
 │   └── vpsctl.sh                   # CLI unique de gestion du VPS et des serveurs de jeux
 ├── stacks/
-│   ├── traefik/                    # Configuration Traefik de référence
+│   ├── core-keeper/                # Stack Core Keeper (volumes nommés)
 │   ├── enshrouded/                 # Stack Enshrouded (données privées migrées ici, hors Git)
-│   └── romestead/                  # Stack Romestead prêt à l'emploi
+│   ├── hytale/                     # Stack Hytale + panel web (données restées dans /home/debian/server/hytale/)
+│   ├── project-zomboid/            # Stack Project Zomboid (sans mots de passe en dur)
+│   ├── romestead/                  # Stack Romestead prêt à l'emploi
+│   └── traefik/                    # Configuration Traefik de référence
 └── traefik/                        # Config historique conservée pour compatibilité avec /opt/infra/traefik
 ```
 

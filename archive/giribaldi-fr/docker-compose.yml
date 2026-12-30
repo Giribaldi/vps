@@ -1,0 +1,18 @@
+services:
+  giribaldi_fr:
+    image: registry.giribaldi.fr/oshinoshiro/giribaldi-fr:latest
+    restart: always
+    hostname: "giribaldi.fr"
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.giribaldi_fr.rule=Host(`giribaldi.fr`)"
+      - "traefik.http.services.giribaldi_fr.loadbalancer.server.port=80"
+      - "traefik.http.routers.giribaldi_fr.entrypoints=websecure"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.giribaldi_fr.service=giribaldi_fr"
+
+networks:
+  proxy:
+    external: true
